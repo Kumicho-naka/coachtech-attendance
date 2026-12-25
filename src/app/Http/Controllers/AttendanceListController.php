@@ -2,18 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ResolvesTargetDate;
 use Illuminate\Http\Request;
 use App\Models\Attendance;
 use Carbon\Carbon;
 
 class AttendanceListController extends Controller
 {
+    use ResolvesTargetDate;
+
     public function index(Request $request)
     {
         $user = auth()->user();
 
-        $year = $request->input('year', Carbon::now()->year);
-        $month = $request->input('month', Carbon::now()->month);
+        $currentDate = $this->resolveMonth($request);
+        $year = $currentDate->year;
+        $month = $currentDate->month;
 
         // その月の勤怠データを取得
         $attendances = Attendance::where('user_id', $user->id)
@@ -26,8 +30,6 @@ class AttendanceListController extends Controller
                 // 明示的にY-m-d形式のキーを作成
                 return [Carbon::parse($attendance->date)->format('Y-m-d') => $attendance];
             });
-
-        $currentDate = Carbon::create($year, $month, 1);
 
         // その月の全日付を生成
         $daysInMonth = $currentDate->daysInMonth;

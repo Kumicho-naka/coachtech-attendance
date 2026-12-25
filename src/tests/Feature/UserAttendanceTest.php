@@ -229,4 +229,18 @@ class UserAttendanceTest extends TestCase
         $response->assertSee($breakStart->format('H:i'));
         $response->assertSee($breakEnd->format('H:i'));
     }
+
+    /**
+     * 年月の指定が不正な場合は今月を表示する
+     */
+    public function test_invalid_month_shows_current_month(): void
+    {
+        $this->actingAs($this->createUser());
+
+        foreach (['month=abc', 'year=abc', 'month=13', 'month=0', 'month[]=1'] as $query) {
+            $this->get("/attendance/list?{$query}")
+                ->assertOk()
+                ->assertSee(Carbon::now()->format('Y/m'));
+        }
+    }
 }

@@ -2,19 +2,21 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\ResolvesTargetDate;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\Attendance;
-use Carbon\Carbon;
 
 class AttendanceListController extends Controller
 {
+    use ResolvesTargetDate;
+
     public function index(Request $request)
     {
-        $date = $request->input('date', Carbon::today()->toDateString());
+        $currentDate = $this->resolveDate($request);
 
         // その日の勤怠データを取得
-        $attendances = Attendance::where('date', $date)
+        $attendances = Attendance::where('date', $currentDate->toDateString())
             ->with(['user', 'breaks'])
             ->orderBy('user_id', 'asc')
             ->get()
@@ -33,8 +35,6 @@ class AttendanceListController extends Controller
                 'attendance' => $attendances->get($user->id), // 勤怠データがあればそれを使用、なければnull
             ];
         }
-
-        $currentDate = Carbon::parse($date);
 
         return view('admin.attendance.index', compact('allUserAttendances', 'currentDate'));
     }
