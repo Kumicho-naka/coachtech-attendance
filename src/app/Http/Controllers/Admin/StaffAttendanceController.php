@@ -2,46 +2,21 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\ResolvesTargetDate;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\User;
-use App\Models\Attendance;
 use Carbon\Carbon;
 
 class StaffAttendanceController extends Controller
 {
+    use ResolvesTargetDate;
+
     public function show(Request $request, $id)
     {
         $user = User::findOrFail($id);
-
-        $year = $request->input('year', Carbon::now()->year);
-        $month = $request->input('month', Carbon::now()->month);
-
-        // その月の勤怠データを取得
-        $attendances = Attendance::where('user_id', $user->id)
-            ->whereYear('date', $year)
-            ->whereMonth('date', $month)
-            ->with('breaks')
-            ->orderBy('date', 'asc')
-            ->get()
-            ->mapWithKeys(function ($attendance) {
-                // 明示的にY-m-d形式のキーを作成
-                return [Carbon::parse($attendance->date)->format('Y-m-d') => $attendance];
-            });
-
-        $currentDate = Carbon::create($year, $month, 1);
-
-        // その月の全日付を生成
-        $daysInMonth = $currentDate->daysInMonth;
-        $allDates = [];
-
-        for ($day = 1; $day <= $daysInMonth; $day++) {
-            $date = Carbon::create($year, $month, $day)->format('Y-m-d');
-            $allDates[] = [
-                'date' => $date,
-                'attendance' => $attendances->get($date), // 勤怠データがあればそれを使用、なければnull
-            ];
-        }
+        $currentDate = $this->resolveMonth($request);
+        $allDates = $this->monthlyAttendances($user, $currentDate);
 
         return view('admin.staff.attendance', compact('user', 'allDates', 'currentDate'));
     }
@@ -49,41 +24,10 @@ class StaffAttendanceController extends Controller
     public function exportCsv(Request $request, $id)
     {
         $user = User::findOrFail($id);
+        $currentDate = $this->resolveMonth($request);
+        $allDates = $this->monthlyAttendances($user, $currentDate);
 
-        $year = $request->input('year', Carbon::now()->year);
-        $month = $request->input('month', Carbon::now()->month);
-
-        // その月の勤怠データを取得
-        $attendances = Attendance::where('user_id', $user->id)
-            ->whereYear('date', $year)
-            ->whereMonth('date', $month)
-            ->with('breaks')
-            ->orderBy('date', 'asc')
-            ->get()
-            ->mapWithKeys(function ($attendance) {
-                // 明示的にY-m-d形式のキーを作成
-                return [Carbon::parse($attendance->date)->format('Y-m-d') => $attendance];
-            });
-
-        // その月の全日付を生成
-        $currentDate = Carbon::create($year, $month, 1);
-        $daysInMonth = $currentDate->daysInMonth;
-        $allDates = [];
-
-        for ($day = 1; $day <= $daysInMonth; $day++) {
-            $date = Carbon::create($year, $month, $day)->format('Y-m-d');
-            $allDates[] = [
-                'date' => $date,
-                'attendance' => $attendances->get($date),
-            ];
-        }
-
-        $filename = sprintf('%s_%d年%d月_勤怠データ.csv', $user->name, $year, $month);
-
-        $headers = [
-            'Content-Type' => 'text/csv',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
-        ];
+        $filename = sprintf('%s_%d年%d月_勤怠データ.csv', str_replace(['/', '\\'], '_', $user->name), $currentDate->year, $currentDate->month);
 
         $callback = function () use ($allDates) {
             $stream = fopen('php://output', 'w');
@@ -103,14 +47,43 @@ class StaffAttendanceController extends Controller
                     $attendance && $attendance->end_time ? $attendance->end_time : '',
                     $breakTime,
                     $attendance ? $this->getStatusLabel($attendance->status) : '',
-                    $attendance && $attendance->remarks ? $attendance->remarks : '',
+                    $attendance && $attendance->remarks ? $this->escapeCsvFormula($attendance->remarks) : '',
                 ]);
             }
 
             fclose($stream);
         };
 
-        return response()->stream($callback, 200, $headers);
+        return response()->streamDownload($callback, $filename, ['Content-Type' => 'text/csv']);
+    }
+
+    /**
+     * 指定した月の全日付と勤怠（ない日はnull）を返す
+     */
+    private function monthlyAttendances(User $user, Carbon $month): array
+    {
+        $attendances = $user->attendances()
+            ->whereYear('date', $month->year)
+            ->whereMonth('date', $month->month)
+            ->with('breaks')
+            ->get()
+            ->keyBy(fn ($attendance) => $attendance->date->format('Y-m-d'));
+
+        $allDates = [];
+        for ($day = 1; $day <= $month->daysInMonth; $day++) {
+            $date = $month->copy()->day($day)->format('Y-m-d');
+            $allDates[] = ['date' => $date, 'attendance' => $attendances->get($date)];
+        }
+
+        return $allDates;
+    }
+
+    /**
+     * Excelで数式として実行されないよう、記号で始まる文字列の先頭に「'」を付ける
+     */
+    private function escapeCsvFormula(string $value): string
+    {
+        return preg_match('/\A[=+\-@\t\r]/', $value) ? "'" . $value : $value;
     }
 
     private function calculateBreakTime($breaks)
