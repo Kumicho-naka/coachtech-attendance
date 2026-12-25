@@ -35,7 +35,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 Route::prefix('admin')->name('admin.')->group(function () {
     // 管理者ログイン（Fortifyパターン + FormRequest）
     Route::get('/login', [AdminLoginController::class, 'create'])->name('login');
-    Route::post('/login', [AdminLoginController::class, 'store']);
+    Route::post('/login', [AdminLoginController::class, 'store'])->middleware('throttle:login');
     Route::post('/logout', [AdminLoginController::class, 'destroy'])->name('logout');
 
     Route::middleware(['auth', 'admin'])->group(function () {
