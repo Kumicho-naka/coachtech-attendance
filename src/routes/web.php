@@ -14,7 +14,7 @@ use App\Http\Controllers\Admin\StampCorrectionApprovalController;
 use App\Http\Controllers\Admin\AdminLoginController;
 
 // 一般ユーザー用ルート（Fortifyが/register, /login, /logoutを提供）
-Route::middleware(['auth'])->group(function () {
+Route::middleware(['auth', 'verified'])->group(function () {
     // 勤怠打刻
     Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance.index');
     Route::post('/attendance/start', [AttendanceController::class, 'start'])->name('attendance.start');

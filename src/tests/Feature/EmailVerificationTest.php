@@ -69,4 +69,18 @@ class EmailVerificationTest extends TestCase
         $response->assertRedirect('/attendance?verified=1');
         $this->assertTrue($user->fresh()->hasVerifiedEmail());
     }
+
+    /**
+     * メール未認証のユーザーは打刻できず、認証誘導画面に移動する
+     */
+    public function test_unverified_user_cannot_use_attendance(): void
+    {
+        $user = User::factory()->unverified()->create();
+
+        $this->actingAs($user);
+
+        $this->get('/attendance')->assertRedirect('/email/verify');
+        $this->post('/attendance/start')->assertRedirect('/email/verify');
+        $this->assertDatabaseCount('attendances', 0);
+    }
 }
