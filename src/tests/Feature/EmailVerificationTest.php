@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
@@ -20,6 +22,8 @@ class EmailVerificationTest extends TestCase
      */
     public function test_verification_email_sent_after_registration(): void
     {
+        Notification::fake();
+
         $response = $this->post('/register', [
             'name' => self::TEST_NAME,
             'email' => self::TEST_EMAIL,
@@ -28,6 +32,7 @@ class EmailVerificationTest extends TestCase
         ]);
 
         $response->assertRedirect('/email/verify');
+        Notification::assertSentTo(User::where('email', self::TEST_EMAIL)->first(), VerifyEmail::class);
     }
 
     /**

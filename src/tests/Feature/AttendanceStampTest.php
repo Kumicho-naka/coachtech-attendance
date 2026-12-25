@@ -258,17 +258,13 @@ class AttendanceStampTest extends TestCase
             'status' => 'working',
         ]);
 
-        $breakStart = Carbon::now()->subHours(2);
-        $breakEnd = Carbon::now()->subHours(1);
-
-        $attendance->breaks()->create([
-            'start_time' => $breakStart,
-            'end_time' => $breakEnd,
-        ]);
+        $attendance->breaks()->create(['start_time' => '12:00', 'end_time' => '12:45']);
+        $attendance->breaks()->create(['start_time' => '15:00', 'end_time' => '15:20']);
 
         $response = $this->actingAs($user)->get('/attendance/list');
 
         $response->assertStatus(200);
+        $response->assertSee('1:05');
     }
 
     /**
