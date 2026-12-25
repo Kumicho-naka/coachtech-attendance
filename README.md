@@ -1,155 +1,106 @@
 # COACHTECH 勤怠管理アプリ
 
-COACHTECHが開発した独自の勤怠管理アプリケーション。  
-ユーザーの勤怠登録・管理、修正申請、承認機能を備えた勤怠管理システム。
+出退勤・休憩の打刻から、勤怠の修正申請、管理者による承認までを行うWebアプリです（プログラミングスクールの模擬案件として制作）。
 
----
+## 使用技術
 
-## 環境構築
-
-### Dockerビルド
-```bash
-git clone git@github.com:Kumicho-naka/coachtech-attendance.git
-cd coachtech-attendance
-docker-compose up -d --build
-```
-
-### Laravel環境構築
-```bash
-docker-compose exec php bash
-composer install
-cp .env.example .env
-php artisan key:generate
-php artisan storage:link
-php artisan migrate
-php artisan db:seed
-```
-
-### .env設定
-
-`.env`ファイルの以下の項目を設定してください：
-
-#### データベース設定
-```env
-DB_CONNECTION=mysql
-DB_HOST=mysql
-DB_PORT=3306
-DB_DATABASE=laravel_db
-DB_USERNAME=laravel_user
-DB_PASSWORD=laravel_pass
-```
-
-**Mailtrap設定（外部サービスを使用する場合）**
-```env
-MAIL_MAILER=smtp
-MAIL_HOST=smtp.mailtrap.io
-MAIL_PORT=2525
-MAIL_USERNAME=your_mailtrap_username
-MAIL_PASSWORD=your_mailtrap_password
-MAIL_ENCRYPTION=tls
-MAIL_FROM_ADDRESS=test@example.com
-MAIL_FROM_NAME="${APP_NAME}"
-```
-
-> **Mailtrapの設定方法**:
-> 1. https://mailtrap.io/ でアカウント作成（無料）
-> 2. Inboxを作成
-> 3. 「SMTP Settings」から認証情報をコピー
-> 4. `.env`に貼り付け
-
-設定後、キャッシュをクリア：
-```bash
-php artisan config:clear
-```
-
----
-
-## 使用技術（実行環境）
-- PHP 8.1.33
-- Laravel 8.83.29
-- MySQL 8.0.26
-- nginx 1.21.1
-- Docker
-
-**認証**
-- Laravel Fortify 1.19.1
-
-**メール送信**
-- Mailtrap
-
----
-
-## ER図
-![ER図](docs/erd.png)
-
----
-
-## URL
-- 開発環境：http://localhost/
-- phpMyAdmin：http://localhost:8080/
-
----
-
-## アカウント情報
-
-### 管理者アカウント
-- メールアドレス: admin@example.com
-- パスワード: password123
-
-### 一般ユーザーアカウント
-- メールアドレス: yamada@example.com
-- パスワード: password123
-
-その他のテストユーザー:
-- sato@example.com / password123
-- suzuki@example.com / password123
-
----
+| 分類 | 技術 |
+|---|---|
+| 言語・フレームワーク | PHP 8.1 / Laravel 8 |
+| 認証 | Laravel Fortify（会員登録・ログイン・メール認証） |
+| データベース | MySQL 8.0 |
+| Webサーバー | nginx 1.21 |
+| 開発環境 | Docker Compose / phpMyAdmin / Mailpit（開発用メール受信箱） |
+| テスト | PHPUnit 9 |
 
 ## 機能一覧
 
-### 一般ユーザー機能
-1. **会員登録**: http://localhost/register
-2. **メール認証**: 会員登録時のメールアドレス認証
-3. **ログイン**: http://localhost/login
-4. **勤怠打刻**: ログイン後、勤怠画面で出勤・休憩・退勤の打刻
-5. **勤怠一覧**: 自分の勤怠履歴を月別で確認
-6. **勤怠詳細・修正申請**: 各日の勤怠詳細を確認し、修正が必要な場合は申請
-7. **申請一覧**: 自分が行った修正申請の状況確認（承認待ち/承認済み）
+### 一般ユーザー
 
-### 管理者機能
-1. **ログイン**: http://localhost/admin/login
-2. **日次勤怠一覧**: 日別で全スタッフの勤怠を確認
-3. **スタッフ一覧**: 全スタッフの一覧表示
-4. **スタッフ別勤怠一覧**: スタッフごとの月別勤怠確認とCSV出力
-5. **勤怠詳細・修正**: 各勤怠の詳細確認と直接修正
-6. **修正申請承認**: スタッフからの修正申請を承認
+| 機能 | 内容 |
+|---|---|
+| 会員登録・メール認証 | 認証が完了するまで勤怠機能は利用できません |
+| 打刻 | 出勤・休憩入・休憩戻・退勤（休憩は1日に何度でも可能） |
+| 勤怠一覧 | 月ごとの出退勤・休憩・勤務時間を表示 |
+| 修正申請 | 勤怠詳細から出退勤・休憩の修正を申請（承認待ちの間は再申請不可） |
+| 申請一覧 | 承認待ち・承認済みの申請を表示 |
 
----
+### 管理者
 
-## テストの実行
+| 機能 | 内容 |
+|---|---|
+| 日次勤怠一覧 | 日ごとに全スタッフの勤怠を表示 |
+| 勤怠の直接修正 | 出退勤・休憩・備考を修正 |
+| スタッフ一覧・月次勤怠 | スタッフごとの月次勤怠を表示し、CSVで出力 |
+| 修正申請の承認 | 申請内容を確認して承認すると、勤怠に反映 |
+
+## 起動手順
+
+Docker（Docker Composeを含む）が必要です。80・8080・8025番ポートを使用します。
+
+1. リポジトリを取得して、コンテナを起動します。
+
+   ```bash
+   git clone https://github.com/Kumicho-naka/coachtech-attendance.git
+   cd coachtech-attendance
+   docker compose up -d --build
+   ```
+
+2. アプリを初期設定します。`.env` はそのままで動作します。
+
+   ```bash
+   docker compose exec php composer install
+   docker compose exec php cp .env.example .env
+   docker compose exec php php artisan key:generate
+   docker compose exec php chmod -R 777 storage bootstrap/cache
+   docker compose exec php php artisan migrate --seed
+   ```
+
+3. ブラウザで開きます。
+
+   | 画面 | URL |
+   |---|---|
+   | 一般ユーザー ログイン | http://localhost/login |
+   | 管理者 ログイン | http://localhost/admin/login |
+   | メール受信箱（Mailpit） | http://localhost:8025 |
+   | phpMyAdmin | http://localhost:8080 |
+
+会員登録時の認証メールはMailpitに届きます。外部には送信されません。
+
+### 動作確認用アカウント
+
+パスワードはすべて `password123` です（開発用の初期データ）。
+
+| 種別 | メールアドレス |
+|---|---|
+| 管理者 | admin@example.com |
+| 一般ユーザー | yamada@example.com / sato@example.com / suzuki@example.com |
+
+## テスト方法
+
 ```bash
-php artisan test
+docker compose exec php php artisan test
 ```
 
----
+テスト専用のデータベース `laravel_test` を使うため、開発用のデータは消えません。
 
-## トラブルシューティング
+以前のバージョンから使っている環境では `laravel_test` がまだないため、最初に一度だけ次を実行してください。
 
-### マイグレーションエラーが発生する場合
 ```bash
-php artisan migrate:fresh --seed
+docker compose exec mysql sh -c 'mysql -uroot -proot < /docker-entrypoint-initdb.d/01_create_test_database.sql'
 ```
 
-### キャッシュのクリア
-```bash
-php artisan cache:clear
-php artisan config:clear
-php artisan route:clear
-php artisan view:clear
-```
+## ER図
 
-### パーミッションエラーが発生する場合
-```bash
-chmod -R 777 storage bootstrap/cache
-```
+![ER図](docs/erd.png)
+
+## 未実装・既知の課題
+
+- **サポートが終了したバージョンを使用しています。** Laravel 8は2023年1月、PHP 8.1は2025年12月、MySQL 8.0は2026年4月にサポートが終了しています。模擬案件として制作した時の構成を維持しています。実際に運用する場合はバージョンアップが必要です。
+- 日付をまたぐ勤務には対応していません。0時を過ぎると前日の退勤を打刻できず、24時以降の時刻も記録できません。
+- 打刻のない日は勤怠詳細を開けないため、修正申請もできません。
+- 修正申請の却下・取り消しはできません。
+- 休憩同士の時間の重なりはチェックしていません。
+- 管理者も一般ユーザー用のログイン画面からログインし、打刻できます。
+- メールサーバーに接続できないと、会員登録時にエラー画面が表示されます（ユーザーは登録されます）。
+- パスワードの再設定機能はありません。
