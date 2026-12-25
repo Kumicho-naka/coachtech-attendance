@@ -3,9 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use App\Models\AttendanceCorrectionRequest;
-use App\Models\RestBreak;
 use Carbon\Carbon;
 
 class StampCorrectionApprovalController extends Controller
@@ -36,39 +35,33 @@ class StampCorrectionApprovalController extends Controller
         ]);
     }
 
-    public function approve(Request $request, $id)
+    public function approve($id)
     {
-        $correctionRequest = AttendanceCorrectionRequest::findOrFail($id);
+        $approved = DB::transaction(function () use ($id) {
+            $correctionRequest = AttendanceCorrectionRequest::lockForUpdate()->findOrFail($id);
 
-        // 勤怠情報を更新
-        $attendance = $correctionRequest->attendance;
-        $attendance->update([
-            'start_time' => $correctionRequest->start_time,
-            'end_time' => $correctionRequest->end_time,
-            'remarks' => $correctionRequest->remarks,
-        ]);
-
-        // 既存の休憩を削除
-        RestBreak::where('attendance_id', $attendance->id)->delete();
-
-        // 修正申請の休憩データを反映
-        foreach ($correctionRequest->breakCorrectionRequests as $breakCorrection) {
-            if ($breakCorrection->start_time && $breakCorrection->end_time) {
-                RestBreak::create([
-                    'attendance_id' => $attendance->id,
-                    'start_time' => $breakCorrection->start_time,
-                    'end_time' => $breakCorrection->end_time,
-                ]);
+            // 承認済みの申請を再度反映すると、その後の修正を上書きしてしまうため処理しない
+            if ($correctionRequest->status !== 'pending') {
+                return false;
             }
-        }
 
-        // 修正申請を承認済みに更新
-        $correctionRequest->update([
-            'status' => 'approved',
-            'approved_at' => Carbon::now(),
-            'approved_by' => auth()->id(),
-        ]);
+            $correctionRequest->attendance->applyCorrection(
+                $correctionRequest->start_time,
+                $correctionRequest->end_time,
+                $correctionRequest->remarks,
+                $correctionRequest->breakCorrectionRequests
+            );
 
-        return redirect()->route('admin.stamp-correction-request.list')->with('message', '修正申請を承認しました。');
+            $correctionRequest->update([
+                'status' => 'approved',
+                'approved_at' => Carbon::now(),
+                'approved_by' => auth()->id(),
+            ]);
+
+            return true;
+        });
+
+        return redirect()->route('admin.stamp-correction-request.list')
+            ->with('message', $approved ? '修正申請を承認しました。' : 'この修正申請は既に承認済みです。');
     }
 }
