@@ -397,7 +397,8 @@ class AdminAttendanceTest extends TestCase
         $admin = $this->createAdmin();
         $correctionRequest = $this->createPendingRequest();
         $attendance = $correctionRequest->attendance;
-        $attendance->breaks()->create(['start_time' => '12:00', 'end_time' => '13:00']);
+        $break = $attendance->breaks()->create(['start_time' => '12:00', 'end_time' => '13:00']);
+        $correctionRequest->breakCorrectionRequests()->update(['break_id' => $break->id]);
 
         $this->actingAs($admin)->post("/admin/stamp_correction_request/approve/{$correctionRequest->id}");
 
@@ -414,6 +415,8 @@ class AdminAttendanceTest extends TestCase
         $this->assertSame('approved', $correctionRequest->status);
         $this->assertSame($admin->id, $correctionRequest->approved_by);
         $this->assertNotNull($correctionRequest->approved_at);
+        // 元の休憩が作り直されても、申請の履歴は残る
+        $this->assertSame(1, $correctionRequest->breakCorrectionRequests()->count());
     }
 
     /**
