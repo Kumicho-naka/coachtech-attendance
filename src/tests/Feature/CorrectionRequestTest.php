@@ -174,6 +174,7 @@ class CorrectionRequestTest extends TestCase
         ]);
 
         $response->assertRedirect(route('stamp-correction-request.list'));
+        $this->get(route('stamp-correction-request.list'))->assertSee('修正申請を送信しました。');
 
         $this->assertDatabaseHas('attendance_correction_requests', [
             'attendance_id' => $attendance->id,
