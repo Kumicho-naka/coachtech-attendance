@@ -38,7 +38,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::post('/login', [AdminLoginController::class, 'store']);
     Route::post('/logout', [AdminLoginController::class, 'destroy'])->name('logout');
 
-    Route::middleware(['auth'])->group(function () {
+    Route::middleware(['auth', 'admin'])->group(function () {
         // 勤怠一覧・詳細
         Route::get('/attendance/list', [AdminAttendanceListController::class, 'index'])->name('attendance.list');
         Route::get('/attendance/{id}', [AdminAttendanceDetailController::class, 'show'])->name('attendance.detail');
