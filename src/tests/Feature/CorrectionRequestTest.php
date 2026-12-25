@@ -275,4 +275,32 @@ class CorrectionRequestTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('承認待ちのため修正はできません');
     }
+
+    /**
+     * 承認待ちの申請がある勤怠には、重ねて申請できない
+     */
+    public function test_cannot_submit_while_request_is_pending(): void
+    {
+        $user = $this->createUser();
+        $attendance = $this->createFinishedAttendance($user);
+        $input = ['start_time' => '09:30', 'end_time' => '18:30', 'remarks' => '修正理由'];
+
+        $this->actingAs($user);
+        $this->post("/attendance/detail/{$attendance->id}", $input);
+        $this->post("/attendance/detail/{$attendance->id}", $input)
+            ->assertSessionHas('message', '承認待ちの申請があるため、新しい申請はできません。');
+
+        $this->assertDatabaseCount('attendance_correction_requests', 1);
+    }
+
+    private function createFinishedAttendance(User $user): Attendance
+    {
+        return Attendance::create([
+            'user_id' => $user->id,
+            'date' => '2026-01-05',
+            'start_time' => '09:00',
+            'end_time' => '18:00',
+            'status' => 'finished',
+        ]);
+    }
 }
