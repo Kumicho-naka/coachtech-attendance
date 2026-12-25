@@ -114,4 +114,52 @@ class AdminStaffTest extends TestCase
 
         $response->assertStatus(200);
     }
+
+    /**
+     * 日付や年月の指定が不正な場合は今日・今月を表示する
+     */
+    public function test_invalid_date_shows_current_date(): void
+    {
+        $user = $this->createUser();
+        $this->actingAs($this->createAdmin());
+
+        $this->get('/admin/attendance/list?date=abc')->assertOk()->assertSee(Carbon::today()->format('Y/m/d'));
+        $this->get('/admin/attendance/list?date=2026-02-31')->assertOk()->assertSee(Carbon::today()->format('Y/m/d'));
+        $this->get("/admin/attendance/staff/{$user->id}?month=abc")->assertOk()->assertSee(Carbon::now()->format('Y/m'));
+    }
+
+    /**
+     * CSVに対象月の勤怠が出力され、数式として実行される文字列は無効化される
+     */
+    public function test_admin_can_export_staff_attendance_csv(): void
+    {
+        $user = $this->createUser(['name' => '山田/太郎']);
+        $attendance = Attendance::create([
+            'user_id' => $user->id,
+            'date' => '2026-01-05',
+            'start_time' => '09:00',
+            'end_time' => '18:00',
+            'status' => 'finished',
+            'remarks' => '=1+1',
+        ]);
+        $attendance->breaks()->create(['start_time' => '12:00', 'end_time' => '13:00']);
+
+        // 画面では休憩1時間を引いた勤務時間が表示される
+        $this->actingAs($this->createAdmin())
+            ->get("/admin/attendance/staff/{$user->id}?year=2026&month=1")
+            ->assertSee('8:00');
+
+        $response = $this->actingAs($this->createAdmin())
+            ->post("/admin/attendance/staff/{$user->id}/csv", ['year' => 2026, 'month' => 1]);
+
+        $response->assertOk();
+        $this->assertStringContainsString(
+            rawurlencode('山田_太郎_2026年1月_勤怠データ.csv'),
+            $response->headers->get('Content-Disposition')
+        );
+
+        $lines = explode("\n", trim($response->streamedContent()));
+        $this->assertCount(32, $lines); // 見出し + 31日分
+        $this->assertSame("2026-01-05,09:00:00,18:00:00,1時間0分,退勤済,'=1+1", $lines[5]);
+    }
 }

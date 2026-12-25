@@ -14,7 +14,7 @@ use App\Http\Controllers\Admin\StampCorrectionApprovalController;
 use App\Http\Controllers\Admin\AdminLoginController;
 
 // 一般ユーザー用ルート（Fortifyが/register, /login, /logoutを提供）
-Route::middleware(['auth'])->group(function () {
+Route::middleware(['auth', 'verified'])->group(function () {
     // 勤怠打刻
     Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance.index');
     Route::post('/attendance/start', [AttendanceController::class, 'start'])->name('attendance.start');
@@ -35,10 +35,10 @@ Route::middleware(['auth'])->group(function () {
 Route::prefix('admin')->name('admin.')->group(function () {
     // 管理者ログイン（Fortifyパターン + FormRequest）
     Route::get('/login', [AdminLoginController::class, 'create'])->name('login');
-    Route::post('/login', [AdminLoginController::class, 'store']);
+    Route::post('/login', [AdminLoginController::class, 'store'])->middleware('throttle:login');
     Route::post('/logout', [AdminLoginController::class, 'destroy'])->name('logout');
 
-    Route::middleware(['auth'])->group(function () {
+    Route::middleware(['auth', 'admin'])->group(function () {
         // 勤怠一覧・詳細
         Route::get('/attendance/list', [AdminAttendanceListController::class, 'index'])->name('attendance.list');
         Route::get('/attendance/{id}', [AdminAttendanceDetailController::class, 'show'])->name('attendance.detail');

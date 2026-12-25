@@ -51,35 +51,8 @@
                     <td>{{ $date->format('m/d') }}({{ $dayOfWeek }})</td>
                     <td>{{ $attendance && $attendance->start_time ? \Carbon\Carbon::parse($attendance->start_time)->format('H:i') : '' }}</td>
                     <td>{{ $attendance && $attendance->end_time ? \Carbon\Carbon::parse($attendance->end_time)->format('H:i') : '' }}</td>
-                    <td>
-                        @if($attendance)
-                        @php
-                        $totalBreakMinutes = 0;
-                        foreach($attendance->breaks as $break) {
-                        if($break->start_time && $break->end_time) {
-                        $start = \Carbon\Carbon::parse($break->start_time);
-                        $end = \Carbon\Carbon::parse($break->end_time);
-                        $totalBreakMinutes += $end->diffInMinutes($start);
-                        }
-                        }
-                        $breakHours = floor($totalBreakMinutes / 60);
-                        $breakMinutes = $totalBreakMinutes % 60;
-                        @endphp
-                        {{ $breakHours }}:{{ str_pad($breakMinutes, 2, '0', STR_PAD_LEFT) }}
-                        @endif
-                    </td>
-                    <td>
-                        @if($attendance && $attendance->start_time && $attendance->end_time)
-                        @php
-                        $start = \Carbon\Carbon::parse($attendance->start_time);
-                        $end = \Carbon\Carbon::parse($attendance->end_time);
-                        $totalMinutes = $end->diffInMinutes($start) - $totalBreakMinutes;
-                        $totalHours = floor($totalMinutes / 60);
-                        $totalMins = $totalMinutes % 60;
-                        @endphp
-                        {{ $totalHours }}:{{ str_pad($totalMins, 2, '0', STR_PAD_LEFT) }}
-                        @endif
-                    </td>
+                    <td>{{ $attendance ? $attendance->break_time : '' }}</td>
+                    <td>{{ $attendance ? $attendance->work_time : '' }}</td>
                     <td>
                         @if($attendance)
                         <a href="{{ route('attendance.detail', $attendance->id) }}" class="detail-link">詳細</a>

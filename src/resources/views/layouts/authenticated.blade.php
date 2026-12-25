@@ -26,6 +26,10 @@
     </header>
 
     <main class="main-content">
+        @if(session('message'))
+        <div class="session-message">{{ session('message') }}</div>
+        @endif
+
         @yield('content')
     </main>
 </body>

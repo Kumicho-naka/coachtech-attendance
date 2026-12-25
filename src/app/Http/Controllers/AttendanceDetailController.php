@@ -2,10 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use App\Models\Attendance;
 use App\Models\AttendanceCorrectionRequest;
-use App\Models\BreakCorrectionRequest;
 use App\Http\Requests\AttendanceUpdateRequest;
 
 class AttendanceDetailController extends Controller
@@ -62,31 +61,42 @@ class AttendanceDetailController extends Controller
             abort(403);
         }
 
-        // 修正申請を作成
-        $correctionRequest = AttendanceCorrectionRequest::create([
-            'attendance_id' => $attendance->id,
-            'user_id' => auth()->id(),
-            'start_time' => $request->start_time,
-            'end_time' => $request->end_time,
-            'remarks' => $request->remarks,
-            'status' => 'pending',
-        ]);
+        $created = DB::transaction(function () use ($request, $attendance) {
+            // 同時に送信されても申請が重複しないよう、勤怠の行をロックしてから確認する
+            Attendance::whereKey($attendance->id)->lockForUpdate()->first();
 
-        // 休憩の修正申請を作成
-        if ($request->has('breaks')) {
-            foreach ($request->breaks as $index => $breakData) {
+            $hasPendingRequest = $attendance->attendanceCorrectionRequests()
+                ->where('status', 'pending')
+                ->exists();
+
+            if ($hasPendingRequest) {
+                return false;
+            }
+
+            $correctionRequest = AttendanceCorrectionRequest::create([
+                'attendance_id' => $attendance->id,
+                'user_id' => auth()->id(),
+                'start_time' => $request->start_time,
+                'end_time' => $request->end_time,
+                'remarks' => $request->remarks,
+                'status' => 'pending',
+            ]);
+
+            foreach ($request->input('breaks') ?? [] as $breakData) {
                 // 両方入力されている場合のみ登録
                 if (!empty($breakData['start_time']) && !empty($breakData['end_time'])) {
-                    BreakCorrectionRequest::create([
-                        'attendance_correction_request_id' => $correctionRequest->id,
+                    $correctionRequest->breakCorrectionRequests()->create([
                         'break_id' => $breakData['id'] ?? null,
                         'start_time' => $breakData['start_time'],
                         'end_time' => $breakData['end_time'],
                     ]);
                 }
             }
-        }
 
-        return redirect()->route('stamp-correction-request.list')->with('message', '修正申請を送信しました。');
+            return true;
+        });
+
+        return redirect()->route('stamp-correction-request.list')
+            ->with('message', $created ? '修正申請を送信しました。' : '承認待ちの申請があるため、新しい申請はできません。');
     }
 }

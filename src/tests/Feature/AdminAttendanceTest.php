@@ -388,4 +388,107 @@ class AdminAttendanceTest extends TestCase
         $this->assertEquals('09:00:00', $attendance->start_time);
         $this->assertEquals('18:00:00', $attendance->end_time);
     }
+
+    /**
+     * 承認すると、申請された時刻・休憩・備考が勤怠に反映される
+     */
+    public function test_approval_applies_requested_values(): void
+    {
+        $admin = $this->createAdmin();
+        $correctionRequest = $this->createPendingRequest();
+        $attendance = $correctionRequest->attendance;
+        $break = $attendance->breaks()->create(['start_time' => '12:00', 'end_time' => '13:00']);
+        $correctionRequest->breakCorrectionRequests()->update(['break_id' => $break->id]);
+
+        $this->actingAs($admin)->post("/admin/stamp_correction_request/approve/{$correctionRequest->id}");
+
+        $attendance->refresh();
+        $this->assertSame('10:00:00', $attendance->start_time);
+        $this->assertSame('19:00:00', $attendance->end_time);
+        $this->assertSame('電車遅延のため', $attendance->remarks);
+        $this->assertSame(
+            [['14:00:00', '14:30:00']],
+            $attendance->breaks->map(fn ($break) => [$break->start_time, $break->end_time])->all()
+        );
+
+        $correctionRequest->refresh();
+        $this->assertSame('approved', $correctionRequest->status);
+        $this->assertSame($admin->id, $correctionRequest->approved_by);
+        $this->assertNotNull($correctionRequest->approved_at);
+        // 元の休憩が作り直されても、申請の履歴は残る
+        $this->assertSame(1, $correctionRequest->breakCorrectionRequests()->count());
+    }
+
+    /**
+     * 承認済みの申請を再度承認しても、後から行った修正は上書きされない
+     */
+    public function test_approved_request_cannot_be_applied_again(): void
+    {
+        $correctionRequest = $this->createPendingRequest();
+        $attendance = $correctionRequest->attendance;
+        $url = "/admin/stamp_correction_request/approve/{$correctionRequest->id}";
+
+        $this->actingAs($this->createAdmin());
+        $this->post($url);
+        $this->put("/admin/attendance/{$attendance->id}", [
+            'start_time' => '08:00',
+            'end_time' => '17:00',
+            'remarks' => '管理者による再修正',
+        ])->assertSessionHasNoErrors();
+
+        $this->post($url)->assertSessionHas('message', 'この修正申請は既に承認済みです。');
+
+        $attendance->refresh();
+        $this->assertSame('08:00:00', $attendance->start_time);
+        $this->assertSame('管理者による再修正', $attendance->remarks);
+    }
+
+    /**
+     * 退勤忘れを管理者が修正すると、状態が退勤済になる
+     */
+    public function test_admin_correction_of_missing_clock_out_updates_status(): void
+    {
+        $user = $this->createUser();
+        $attendance = Attendance::create([
+            'user_id' => $user->id,
+            'date' => Carbon::today(),
+            'start_time' => '09:00',
+            'status' => 'resting',
+        ]);
+
+        $this->actingAs($this->createAdmin())->put("/admin/attendance/{$attendance->id}", [
+            'start_time' => '09:00',
+            'end_time' => '18:00',
+            'remarks' => '退勤忘れ',
+        ]);
+
+        $this->assertSame('finished', $attendance->fresh()->status);
+        $this->actingAs($user)->get('/attendance')->assertSee('退勤済')->assertDontSee('休憩戻');
+    }
+
+    private function createPendingRequest(): AttendanceCorrectionRequest
+    {
+        $user = $this->createUser();
+        $attendance = Attendance::create([
+            'user_id' => $user->id,
+            'date' => '2026-01-05',
+            'start_time' => '09:00',
+            'end_time' => '18:00',
+            'status' => 'finished',
+        ]);
+        $correctionRequest = AttendanceCorrectionRequest::create([
+            'attendance_id' => $attendance->id,
+            'user_id' => $user->id,
+            'start_time' => '10:00',
+            'end_time' => '19:00',
+            'remarks' => '電車遅延のため',
+            'status' => 'pending',
+        ]);
+        $correctionRequest->breakCorrectionRequests()->create([
+            'start_time' => '14:00',
+            'end_time' => '14:30',
+        ]);
+
+        return $correctionRequest;
+    }
 }

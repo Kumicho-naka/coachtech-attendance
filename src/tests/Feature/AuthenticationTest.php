@@ -179,4 +179,31 @@ class AuthenticationTest extends TestCase
         $response = $this->get('/login');
         $response->assertSee('ログイン情報が登録されていません');
     }
+
+    /**
+     * ログイン状態の保持を指定してもログインできる
+     */
+    public function test_user_can_login_with_remember(): void
+    {
+        $user = $this->createUser();
+
+        $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+            'remember' => 'on',
+        ])->assertRedirect('/attendance');
+
+        $this->assertAuthenticatedAs($user);
+    }
+
+    /**
+     * 画面を用意していない機能のURLは公開しない
+     */
+    public function test_unused_account_features_are_not_available(): void
+    {
+        $this->get('/forgot-password')->assertNotFound();
+        $this->put('/user/password')->assertNotFound();
+        $this->put('/user/profile-information')->assertNotFound();
+        $this->post('/user/two-factor-authentication')->assertNotFound();
+    }
 }

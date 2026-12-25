@@ -65,4 +65,18 @@ class AdminAuthenticationTest extends TestCase
         $response = $this->get('/admin/login');
         $response->assertSee('ログイン情報が登録されていません');
     }
+
+    /**
+     * ログインの失敗を繰り返すと、一時的にログインできなくなる
+     */
+    public function test_admin_login_is_rate_limited(): void
+    {
+        $input = ['email' => 'admin@example.com', 'password' => 'wrong-password'];
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/admin/login', $input)->assertRedirect();
+        }
+
+        $this->post('/admin/login', $input)->assertStatus(429);
+    }
 }
