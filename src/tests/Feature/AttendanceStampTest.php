@@ -314,4 +314,78 @@ class AttendanceStampTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee($clockOutTime->format('H:i'));
     }
+
+    /**
+     * 出勤を二重に送信してもエラーにならず、最初の打刻が残る
+     */
+    public function test_duplicate_clock_in_keeps_first_record(): void
+    {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
+        $this->travelTo(Carbon::parse('2026-01-05 09:00'));
+        $this->post('/attendance/start')->assertRedirect('/attendance');
+
+        $this->travelTo(Carbon::parse('2026-01-05 09:05'));
+        $this->post('/attendance/start')->assertRedirect('/attendance');
+
+        $this->assertDatabaseCount('attendances', 1);
+        $this->assertSame('09:00:00', $user->attendances()->first()->start_time);
+    }
+
+    /**
+     * 休憩入を二重に送信しても休憩は1件だけ登録される
+     */
+    public function test_duplicate_break_start_is_ignored(): void
+    {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
+        $this->post('/attendance/start');
+        $this->post('/attendance/break-start');
+        $this->post('/attendance/break-start');
+
+        $this->assertDatabaseCount('breaks', 1);
+    }
+
+    /**
+     * 休憩中は退勤できない
+     */
+    public function test_cannot_clock_out_while_resting(): void
+    {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
+        $this->post('/attendance/start');
+        $this->post('/attendance/break-start');
+        $this->post('/attendance/end');
+
+        $attendance = $user->attendances()->first();
+        $this->assertSame('resting', $attendance->status);
+        $this->assertNull($attendance->end_time);
+    }
+
+    /**
+     * 退勤後に打刻を送信しても、退勤時刻と状態は変わらない
+     */
+    public function test_cannot_stamp_after_clock_out(): void
+    {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
+        $this->travelTo(Carbon::parse('2026-01-05 09:00'));
+        $this->post('/attendance/start');
+        $this->travelTo(Carbon::parse('2026-01-05 18:00'));
+        $this->post('/attendance/end');
+
+        $this->travelTo(Carbon::parse('2026-01-05 20:00'));
+        $this->post('/attendance/end');
+        $this->post('/attendance/break-start');
+        $this->post('/attendance/break-end');
+
+        $attendance = $user->attendances()->first();
+        $this->assertSame('18:00:00', $attendance->end_time);
+        $this->assertSame('finished', $attendance->status);
+        $this->assertDatabaseCount('breaks', 0);
+    }
 }
