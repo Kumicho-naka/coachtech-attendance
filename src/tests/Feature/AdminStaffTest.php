@@ -144,6 +144,11 @@ class AdminStaffTest extends TestCase
         ]);
         $attendance->breaks()->create(['start_time' => '12:00', 'end_time' => '13:00']);
 
+        // 画面では休憩1時間を引いた勤務時間が表示される
+        $this->actingAs($this->createAdmin())
+            ->get("/admin/attendance/staff/{$user->id}?year=2026&month=1")
+            ->assertSee('8:00');
+
         $response = $this->actingAs($this->createAdmin())
             ->post("/admin/attendance/staff/{$user->id}/csv", ['year' => 2026, 'month' => 1]);
 

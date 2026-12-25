@@ -6,7 +6,6 @@ use App\Http\Controllers\Concerns\ResolvesTargetDate;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\User;
-use Carbon\Carbon;
 
 class StaffAttendanceController extends Controller
 {
@@ -16,7 +15,7 @@ class StaffAttendanceController extends Controller
     {
         $user = User::findOrFail($id);
         $currentDate = $this->resolveMonth($request);
-        $allDates = $this->monthlyAttendances($user, $currentDate);
+        $allDates = $user->monthlyAttendances($currentDate);
 
         return view('admin.staff.attendance', compact('user', 'allDates', 'currentDate'));
     }
@@ -25,7 +24,7 @@ class StaffAttendanceController extends Controller
     {
         $user = User::findOrFail($id);
         $currentDate = $this->resolveMonth($request);
-        $allDates = $this->monthlyAttendances($user, $currentDate);
+        $allDates = $user->monthlyAttendances($currentDate);
 
         $filename = sprintf('%s_%d年%d月_勤怠データ.csv', str_replace(['/', '\\'], '_', $user->name), $currentDate->year, $currentDate->month);
 
@@ -39,7 +38,7 @@ class StaffAttendanceController extends Controller
 
             foreach ($allDates as $dateData) {
                 $attendance = $dateData['attendance'];
-                $breakTime = $attendance ? $this->calculateBreakTime($attendance->breaks) : '';
+                $breakTime = $attendance ? $this->formatBreakTime($attendance->breakMinutes()) : '';
 
                 fputcsv($stream, [
                     $dateData['date'],
@@ -58,27 +57,6 @@ class StaffAttendanceController extends Controller
     }
 
     /**
-     * 指定した月の全日付と勤怠（ない日はnull）を返す
-     */
-    private function monthlyAttendances(User $user, Carbon $month): array
-    {
-        $attendances = $user->attendances()
-            ->whereYear('date', $month->year)
-            ->whereMonth('date', $month->month)
-            ->with('breaks')
-            ->get()
-            ->keyBy(fn ($attendance) => $attendance->date->format('Y-m-d'));
-
-        $allDates = [];
-        for ($day = 1; $day <= $month->daysInMonth; $day++) {
-            $date = $month->copy()->day($day)->format('Y-m-d');
-            $allDates[] = ['date' => $date, 'attendance' => $attendances->get($date)];
-        }
-
-        return $allDates;
-    }
-
-    /**
      * Excelで数式として実行されないよう、記号で始まる文字列の先頭に「'」を付ける
      */
     private function escapeCsvFormula(string $value): string
@@ -86,22 +64,9 @@ class StaffAttendanceController extends Controller
         return preg_match('/\A[=+\-@\t\r]/', $value) ? "'" . $value : $value;
     }
 
-    private function calculateBreakTime($breaks)
+    private function formatBreakTime(int $minutes): string
     {
-        $totalMinutes = 0;
-
-        foreach ($breaks as $break) {
-            if ($break->start_time && $break->end_time) {
-                $start = Carbon::parse($break->start_time);
-                $end = Carbon::parse($break->end_time);
-                $totalMinutes += $end->diffInMinutes($start);
-            }
-        }
-
-        $hours = floor($totalMinutes / 60);
-        $minutes = $totalMinutes % 60;
-
-        return sprintf('%d時間%d分', $hours, $minutes);
+        return sprintf('%d時間%d分', intdiv($minutes, 60), $minutes % 60);
     }
 
     private function getStatusLabel($status)
